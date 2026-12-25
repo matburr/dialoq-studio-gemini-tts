@@ -3,6 +3,7 @@ import {
   normalizeFinishing,
   type FinishingSettings,
 } from './audioFinishing';
+import { isCustomVoiceId } from './customVoices';
 import {
   DEFAULT_SPEAKER_CONFIGS,
   PREBUILT_VOICES,
@@ -58,6 +59,17 @@ type ProjectsStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function defaultStorage(): ProjectsStorage | undefined {
   return typeof window !== 'undefined' ? window.localStorage : undefined;
+}
+
+/**
+ * Voice yang sah di proyek: katalog bawaan atau ID voice kustom tersimpan
+ * (voice_...). Voice kustom milik project Google pengguna, jadi di sini
+ * hanya bentuk ID-nya yang dicek; ketersediaannya diperiksa saat dipakai.
+ */
+function isKnownVoice(name: unknown): name is string {
+  return (
+    isCustomVoiceId(name) || PREBUILT_VOICES.some((voice) => voice.name === name)
+  );
 }
 
 function createProjectId(): string {
@@ -147,8 +159,8 @@ function sanitizeStoredSpeakers(raw: unknown): SpeakerConfig[] | null {
     if (typeof entry.defaultStyle !== 'string') return null;
     bySpeaker.set(speaker, {
       speaker,
-      voiceName: PREBUILT_VOICES.some((voice) => voice.name === entry.voiceName)
-        ? (entry.voiceName as string)
+      voiceName: isKnownVoice(entry.voiceName)
+        ? entry.voiceName
         : defaultSpeaker(speaker).voiceName,
       defaultStyle: entry.defaultStyle,
     });
@@ -242,7 +254,7 @@ export function loadProjects(options: {
           const fallback = defaultSpeaker(speaker);
           return {
             speaker,
-            voiceName: PREBUILT_VOICES.some((voice) => voice.name === voices[index])
+            voiceName: isKnownVoice(voices[index])
               ? voices[index]
               : fallback.voiceName,
             defaultStyle: styles[index].trim() ? styles[index] : fallback.defaultStyle,
@@ -350,7 +362,7 @@ export function parseProjectImport(
     if (!hasExactKeys(entry, ['speaker', 'voiceName', 'defaultStyle'])) return null;
     const speaker = SPEAKERS.find((id) => id === entry.speaker);
     if (!speaker || bySpeaker.has(speaker)) return null;
-    if (!PREBUILT_VOICES.some((voice) => voice.name === entry.voiceName)) return null;
+    if (!isKnownVoice(entry.voiceName)) return null;
     if (
       typeof entry.defaultStyle !== 'string' ||
       entry.defaultStyle.length > SPEAKER_STYLE_MAX_CHARS
@@ -359,7 +371,7 @@ export function parseProjectImport(
     }
     bySpeaker.set(speaker, {
       speaker,
-      voiceName: entry.voiceName as string,
+      voiceName: entry.voiceName,
       defaultStyle: entry.defaultStyle,
     });
   }

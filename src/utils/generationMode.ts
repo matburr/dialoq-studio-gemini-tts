@@ -4,6 +4,7 @@ import {
   planChunks,
   splitLongText,
 } from './chunkPlanner';
+import { isCustomVoiceId } from './customVoices';
 import type { TtsGenerateRequest } from './transcriptParser';
 import { concatWavBytes, concatWavBytesWithBoundarySilence } from './wavAudio';
 
@@ -20,6 +21,10 @@ import { concatWavBytes, concatWavBytesWithBoundarySilence } from './wavAudio';
  *   panjang tetap dipecah di dalam turn itu dengan budget yang sama;
  *   turn yang berbeda tidak pernah digabung, termasuk dua turn berurutan
  *   dari speaker yang sama pada payload masukan.
+ *
+ * Voice kustom tersimpan (voice_...) hanya jalan di request satu speaker,
+ * jadi payload yang memakainya selalu direncanakan sebagai `consistent`
+ * apa pun mode yang diminta (lihat resolveGenerationMode).
  *
  * Speed dan finishing tetap lokal sesudah penyambungan, jadi keduanya
  * sengaja tidak masuk rencana maupun fingerprint. API key juga tidak.
@@ -57,6 +62,24 @@ export function isGenerationMode(value: unknown): value is GenerationMode {
 /** Nilai asing (storage lama/rusak) jatuh ke mode default. */
 export function normalizeGenerationMode(value: unknown): GenerationMode {
   return isGenerationMode(value) ? value : DEFAULT_GENERATION_MODE;
+}
+
+/** True bila ada turn yang diucapkan speaker dengan voice kustom tersimpan. */
+export function payloadUsesCustomVoice(payload: TtsGenerateRequest): boolean {
+  const voiceBySpeaker = new Map(
+    payload.speakers.map((speaker) => [speaker.speaker, speaker.voiceName])
+  );
+  return payload.turns.some((turn) =>
+    isCustomVoiceId(voiceBySpeaker.get(turn.speechMetadata.speaker))
+  );
+}
+
+/** Mode efektif: voice kustom memaksa consistent (satu speaker per request). */
+export function resolveGenerationMode(
+  payload: TtsGenerateRequest,
+  mode: GenerationMode
+): GenerationMode {
+  return payloadUsesCustomVoice(payload) ? 'consistent' : mode;
 }
 
 /** Satu potongan turn logis di dalam satu request terencana. */
@@ -185,28 +208,30 @@ function planConsistentRequests(
  * Buat rencana request lengkap dari satu payload logis dan mode pilihan.
  * Pemanggil bertanggung jawab memvalidasi payload lebih dulu (mis. batas
  * dua speaker mode efficient); perencana ini tidak menolak tiga speaker.
+ * Payload dengan voice kustom selalu direncanakan sebagai consistent.
  */
 export function planGeneration(
   payload: TtsGenerateRequest,
   mode: GenerationMode = DEFAULT_GENERATION_MODE,
   budget = CHUNK_MAX_SPOKEN_CHARS
 ): GenerationPlan {
+  const effectiveMode = resolveGenerationMode(payload, mode);
   const requests =
-    mode === 'consistent'
+    effectiveMode === 'consistent'
       ? planConsistentRequests(payload, budget)
       : planEfficientRequests(payload, budget);
   const payloads = requests.map((request) => request.payload);
   return {
-    mode,
+    mode: effectiveMode,
     version: GENERATION_PLAN_VERSION,
     requests,
     payloads,
     turnCount: uniqueInOrder(requests.flatMap((request) => request.turnIndices)).length,
     requestCount: requests.length,
-    requestDelayMs: mode === 'consistent' ? CONSISTENT_REQUEST_DELAY_MS : 0,
+    requestDelayMs: effectiveMode === 'consistent' ? CONSISTENT_REQUEST_DELAY_MS : 0,
     fingerprint: JSON.stringify({
       version: GENERATION_PLAN_VERSION,
-      mode,
+      mode: effectiveMode,
       payloads,
     }),
   };

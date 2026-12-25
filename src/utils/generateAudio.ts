@@ -1,4 +1,5 @@
 import { formatMessage, STRINGS, type Locale } from './i18n';
+import { isCustomVoiceId } from './customVoices';
 import type { TtsGenerateRequest } from './transcriptParser';
 
 /** Batas waktu satu request generate (ms). Lewat dari ini request di-abort. */
@@ -118,6 +119,10 @@ function sanitizeRateLimitInfo(value: unknown): RateLimitInfo {
  * Batal diurus pemanggil lewat AbortController, supaya bisa diuji tanpa
  * browser (stub fetch + abort controller).
  *
+ * Payload yang memakai voice kustom tersimpan (voice_...) dikirim ke
+ * `/api/generate-custom`: voice kustom hanya mendukung satu speaker per
+ * request, dan perencana (planGeneration) sudah memecahnya per turn.
+ *
  * Melempar GenerateAudioError (pesan sudah ramah user, plus `status` dan —
  * khusus 429 — `rateLimit` yang sudah disanitasi) bila server
  * mengembalikan error atau body tanpa audio, dan meneruskan AbortError
@@ -129,7 +134,12 @@ export async function requestGenerateAudio(
   signal: AbortSignal,
   locale: Locale = 'id'
 ): Promise<GeneratedAudioResult> {
-  const response = await fetch('/api/generate', {
+  const endpoint = payload.speakers.some((speaker) =>
+    isCustomVoiceId(speaker.voiceName)
+  )
+    ? '/api/generate-custom'
+    : '/api/generate';
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
