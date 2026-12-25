@@ -4,6 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+const FUNCTION_ROUTES = [
+  {route: '/api/generate', module: '/functions/api/generate.ts', methods: ['POST']},
+  {route: '/api/generate-custom', module: '/functions/api/generate-custom.ts', methods: ['POST']},
+  {route: '/api/voices', module: '/functions/api/voices.ts', methods: ['GET', 'POST']},
+];
+
 export default defineConfig(() => {
   return {
     plugins: [
@@ -13,57 +19,64 @@ export default defineConfig(() => {
         name: 'cloudflare-pages-functions-dev',
         apply: 'serve',
         configureServer(server) {
-          server.middlewares.use('/api/generate', async (req, res, next) => {
-            if (req.method !== 'POST') {
-              next();
-              return;
-            }
-            try {
-              const chunks: Buffer[] = [];
-              for await (const chunk of req) {
-                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          for (const {route, module, methods} of FUNCTION_ROUTES) {
+            server.middlewares.use(route, async (req, res, next) => {
+              const method = req.method ?? 'GET';
+              if (!methods.includes(method)) {
+                next();
+                return;
               }
-              const rawBody = Buffer.concat(chunks);
-              const origin = `http://${req.headers.host || 'localhost:3000'}`;
-              const headers = new Headers();
-              for (const [key, value] of Object.entries(req.headers)) {
-                if (typeof value === 'string') {
-                  headers.set(key, value);
-                } else if (Array.isArray(value)) {
-                  for (const item of value) {
-                    headers.append(key, item);
+              try {
+                const chunks: Buffer[] = [];
+                for await (const chunk of req) {
+                  chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                }
+                const rawBody = Buffer.concat(chunks);
+                const origin = `http://${req.headers.host || 'localhost:3000'}`;
+                const headers = new Headers();
+                for (const [key, value] of Object.entries(req.headers)) {
+                  if (typeof value === 'string') {
+                    headers.set(key, value);
+                  } else if (Array.isArray(value)) {
+                    for (const item of value) {
+                      headers.append(key, item);
+                    }
                   }
                 }
+
+                const queryIndex = req.url ? req.url.indexOf('?') : -1;
+                const query = queryIndex >= 0 && req.url ? req.url.slice(queryIndex) : '';
+                const hasBody = method !== 'GET' && method !== 'HEAD';
+                const webRequest = new Request(new URL(route + query, origin), {
+                  method,
+                  headers,
+                  body: hasBody ? rawBody : undefined,
+                });
+
+                const mod = await server.ssrLoadModule(module);
+                const handler = mod[`onRequest${method.charAt(0)}${method.slice(1).toLowerCase()}`];
+                const webResponse: Response = await handler({
+                  request: webRequest,
+                  functionPath: route,
+                  waitUntil: () => {},
+                  passThroughOnException: () => {},
+                  next: async () => new Response('Not Found', { status: 404 }),
+                  env: {},
+                  params: {},
+                  data: {},
+                });
+
+                res.statusCode = webResponse.status;
+                webResponse.headers.forEach((value, key) => {
+                  res.setHeader(key, value);
+                });
+                const arrayBuffer = await webResponse.arrayBuffer();
+                res.end(Buffer.from(arrayBuffer));
+              } catch (err) {
+                next(err);
               }
-
-              const webRequest = new Request(new URL('/api/generate', origin), {
-                method: 'POST',
-                headers,
-                body: rawBody,
-              });
-
-              const mod = await server.ssrLoadModule('/functions/api/generate.ts');
-              const webResponse: Response = await mod.onRequestPost({
-                request: webRequest,
-                functionPath: '/api/generate',
-                waitUntil: () => {},
-                passThroughOnException: () => {},
-                next: async () => new Response('Not Found', { status: 404 }),
-                env: {},
-                params: {},
-                data: {},
-              });
-
-              res.statusCode = webResponse.status;
-              webResponse.headers.forEach((value, key) => {
-                res.setHeader(key, value);
-              });
-              const arrayBuffer = await webResponse.arrayBuffer();
-              res.end(Buffer.from(arrayBuffer));
-            } catch (err) {
-              next(err);
-            }
-          });
+            });
+          }
         },
       },
       // Copies src/assets into dist/ so root-relative URLs like
