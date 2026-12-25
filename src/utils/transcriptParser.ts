@@ -5,6 +5,7 @@ import {
   STRINGS,
   type Locale,
 } from './i18n';
+import { isCustomVoiceId } from './customVoices';
 import type { GenerationMode } from './generationMode';
 
 export type SpeakerId = 'Speaker 1' | 'Speaker 2' | 'Speaker 3';
@@ -336,6 +337,9 @@ export function parseTranscript(
  * yang mengharuskan tepat 2 speaker, sedangkan Mode Konsisten dipecah
  * perencana menjadi request satu speaker, jadi 3 speaker sah di sini —
  * payload logisnya tetap satu, pemecahannya urusan planGeneration.
+ * Voice kustom tersimpan (voice_...) selalu dipecah per turn oleh
+ * planGeneration, jadi 3 speaker juga sah di mode Hemat bila ada turn
+ * yang memakainya.
  */
 export function buildTtsRequestPayload(params: {
   turns: ParsedTurn[];
@@ -362,14 +366,22 @@ export function buildTtsRequestPayload(params: {
     };
   }
 
+  const configBySpeaker = new Map<SpeakerId, SpeakerConfig>(
+    speakers.map((s) => [s.speaker, s])
+  );
+
   // API multi-speaker Gemini mengharuskan TEPAT 2 speaker terkonfigurasi
   // (dokumen resmi: "Multi-speaker requests require exactly two speakers"),
   // jadi mode Hemat berhenti di 2. Mode Konsisten tidak pernah mengirim
   // lebih dari satu speaker per request, jadi batasnya 3 speaker naskah.
-  // Tolak sejak di client dengan pesan yang jelas, jangan biarkan request
-  // jalan lalu gagal 400 dengan pesan generik.
+  // Naskah yang memakai voice kustom selalu dirender per turn, jadi
+  // batasnya juga 3. Tolak sejak di client dengan pesan yang jelas, jangan
+  // biarkan request jalan lalu gagal 400 dengan pesan generik.
   const distinctSpeakers = new Set(turns.map((t) => t.speaker));
-  const maxSpeakers = mode === 'consistent' ? 3 : 2;
+  const usesCustomVoice = turns.some((turn) =>
+    isCustomVoiceId(configBySpeaker.get(turn.speaker)?.voiceName.trim())
+  );
+  const maxSpeakers = mode === 'consistent' || usesCustomVoice ? 3 : 2;
   if (distinctSpeakers.size > maxSpeakers) {
     return {
       payload: null,
@@ -381,10 +393,6 @@ export function buildTtsRequestPayload(params: {
       ),
     };
   }
-
-  const configBySpeaker = new Map<SpeakerId, SpeakerConfig>(
-    speakers.map((s) => [s.speaker, s])
-  );
 
   const turnPayloads: SpeechTurnPayload[] = turns.map((turn) => {
     const config = configBySpeaker.get(turn.speaker);
