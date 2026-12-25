@@ -1,6 +1,17 @@
-import { AlertCircle, Loader2, Play, Square, UserRound } from 'lucide-react';
+import { AlertCircle, Loader2, Play, Plus, Square, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { base64ToAudioBlob } from '../utils/audioUtils';
+import {
+  CUSTOM_VOICE_DESCRIPTION_MAX_CHARS,
+  CUSTOM_VOICE_NAME_MAX_CHARS,
+  isCustomVoiceId,
+  loadCustomVoices,
+  mergeCustomVoices,
+  requestCreateCustomVoice,
+  requestListCustomVoices,
+  saveCustomVoices,
+  type CustomVoice,
+} from '../utils/customVoices';
 import {
   GENERATE_TIMEOUT_MS,
   requestGenerateAudio,
@@ -82,20 +93,61 @@ const SPEAKER_ACCENT: Record<
   },
 };
 
+const VOICE_COPY = {
+  id: {
+    myVoices: 'Voice Saya',
+    createVoice: 'Buat voice',
+    nameLabel: 'Nama voice',
+    namePlaceholder: 'Nama voice, mis. Gunter',
+    descriptionLabel: 'Deskripsi voice',
+    descriptionPlaceholder:
+      'Satu-dua kalimat: usia, warna suara, aksen, gaya bicara dasar.',
+    submit: 'Buat dan putar contoh',
+    creating: 'Membuat voice...',
+    fillBoth: 'Isi nama dan deskripsi voice.',
+    created: (name: string) =>
+      `Voice "${name}" tersimpan. Pilih dari grup Voice Saya di tiap speaker.`,
+  },
+  en: {
+    myVoices: 'My Voices',
+    createVoice: 'Create voice',
+    nameLabel: 'Voice name',
+    namePlaceholder: 'Voice name, e.g. Gunter',
+    descriptionLabel: 'Voice description',
+    descriptionPlaceholder:
+      'One or two sentences: age, vocal timbre, accent, baseline delivery.',
+    submit: 'Create and play sample',
+    creating: 'Creating voice...',
+    fillBoth: 'Enter a voice name and description.',
+    created: (name: string) =>
+      `Voice "${name}" saved. Pick it from My Voices on any speaker.`,
+  },
+} as const;
+
 function VoiceSelect({
   id,
   value,
   onChange,
+  customVoices,
+  myVoicesLabel,
 }: {
   id: string;
   value: string;
   onChange: (voice: string) => void;
+  customVoices: CustomVoice[];
+  myVoicesLabel: string;
 }) {
   const { t } = useI18n();
   const genderGroups: Array<{ gender: VoiceGender; label: string }> = [
     { gender: 'female', label: t('genderFemale') },
     { gender: 'male', label: t('genderMale') },
   ];
+  // Voice kustom terpilih yang belum ada di daftar (mis. daftar belum
+  // termuat) tetap tampil, supaya pilihan tidak diam-diam berganti.
+  const customOptions =
+    isCustomVoiceId(value) && !customVoices.some((voice) => voice.id === value)
+      ? [...customVoices, { id: value, name: value }]
+      : customVoices;
   return (
     <select
       id={id}
@@ -103,6 +155,15 @@ function VoiceSelect({
       onChange={(e) => onChange(e.target.value)}
       className="w-full min-h-11 lg:min-h-10 px-3 py-2 text-sm bg-room-950 text-room-100 border border-room-700/80 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus:border-violet-300 transition-colors"
     >
+      {customOptions.length > 0 && (
+        <optgroup label={myVoicesLabel}>
+          {customOptions.map((voice) => (
+            <option key={voice.id} value={voice.id}>
+              {voice.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
       {genderGroups.map((group) => (
         <optgroup key={group.gender} label={group.label}>
           {PREBUILT_VOICES.filter((voice) => voice.gender === group.gender).map(
@@ -127,6 +188,7 @@ export function SpeakerSettingsPanel({
   onInsertSpeakerLabel,
 }: SpeakerSettingsPanelProps) {
   const { t, locale } = useI18n();
+  const copy = VOICE_COPY[locale];
 
   // State preview suara — hanya satu preview yang boleh berbunyi dalam
   // satu waktu, jadi speaker yang sedang memuat/memutar disimpan tunggal.
@@ -136,6 +198,19 @@ export function SpeakerSettingsPanel({
   const [previewErrors, setPreviewErrors] = useState<
     Partial<Record<SpeakerId, string>>
   >({});
+
+  // Voice kustom (Voice Design): daftar awal dari cache lokal, lalu
+  // disegarkan dari daftar voice tersimpan di project Google milik key ini.
+  const [customVoices, setCustomVoices] = useState<CustomVoice[]>(() =>
+    loadCustomVoices()
+  );
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdNotice, setCreatedNotice] = useState<string | null>(null);
+  const createAbortRef = useRef<AbortController | null>(null);
 
   // Satu elemen Audio bersama untuk semua preview (jalur playback yang
   // sama seperti AudioPreviewBar: Blob dari base64 + HTMLAudioElement).
@@ -189,6 +264,7 @@ export function SpeakerSettingsPanel({
         window.clearTimeout(previewTimeoutRef.current);
       }
       previewAbortRef.current?.abort();
+      createAbortRef.current?.abort();
       const audio = audioRef.current;
       if (audio) audio.pause();
       if (objectUrlRef.current) {
@@ -196,6 +272,24 @@ export function SpeakerSettingsPanel({
       }
     };
   }, []);
+
+  // Segarkan daftar voice kustom dari Google tiap key/bahasa berubah.
+  // Gagal (offline, key salah) tidak mengganggu: cache lokal tetap dipakai.
+  useEffect(() => {
+    const key = apiKey.trim();
+    if (!key) return undefined;
+    const controller = new AbortController();
+    requestListCustomVoices({ apiKey: key, locale, signal: controller.signal })
+      .then((voices) => {
+        if (voices.length === 0) return;
+        setCustomVoices(voices);
+        saveCustomVoices(voices);
+      })
+      .catch(() => {
+        // Daftar tetap dari cache lokal.
+      });
+    return () => controller.abort();
+  }, [apiKey, locale]);
 
   const playPreviewEntry = async (
     entry: VoicePreviewCacheEntry,
@@ -220,6 +314,82 @@ export function SpeakerSettingsPanel({
         ...prev,
         [speaker]: t('errorConnection'),
       }));
+    }
+  };
+
+  // Contoh suara dari pembuatan voice: diputar lewat elemen Audio yang sama,
+  // tanpa terikat ke speaker mana pun.
+  const playCreatedSample = async (entry: VoicePreviewCacheEntry) => {
+    stopPreviewAudio();
+    const audio = getAudio();
+    revokeObjectUrl();
+    const blob = base64ToAudioBlob(entry.audioBase64, entry.mimeType);
+    const url = URL.createObjectURL(blob);
+    objectUrlRef.current = url;
+    audio.src = url;
+    audio.onended = () => {
+      audio.currentTime = 0;
+    };
+    try {
+      await audio.play();
+    } catch {
+      revokeObjectUrl();
+    }
+  };
+
+  const handleCreateVoice = async () => {
+    if (creating) return;
+    setCreatedNotice(null);
+    const key = apiKey.trim();
+    if (!key) {
+      setCreateError(t('errorNoApiKey'));
+      return;
+    }
+    const name = newName.trim();
+    const description = newDescription.trim();
+    if (!name || !description) {
+      setCreateError(copy.fillBoth);
+      return;
+    }
+    setCreateError(null);
+    setCreating(true);
+    const controller = new AbortController();
+    createAbortRef.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), GENERATE_TIMEOUT_MS);
+    try {
+      const created = await requestCreateCustomVoice({
+        name,
+        description,
+        apiKey: key,
+        locale,
+        signal: controller.signal,
+      });
+      const next = mergeCustomVoices(customVoices, [
+        { id: created.id, name: created.name },
+      ]);
+      setCustomVoices(next);
+      saveCustomVoices(next);
+      setNewName('');
+      setNewDescription('');
+      setCreatedNotice(copy.created(created.name));
+      if (created.audioBase64) {
+        await playCreatedSample({
+          audioBase64: created.audioBase64,
+          mimeType: created.mimeType,
+        });
+      }
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setCreateError(t('errorTimeout'));
+      } else {
+        setCreateError(err instanceof Error ? err.message : t('errorConnection'));
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (createAbortRef.current === controller) {
+        createAbortRef.current = null;
+      }
+      setCreating(false);
     }
   };
 
@@ -346,6 +516,75 @@ export function SpeakerSettingsPanel({
         </p>
       </div>
 
+      <div className="shrink-0 px-5 py-3 border-b border-room-800/80 space-y-2">
+        <button
+          type="button"
+          onClick={() => setCreateOpen((open) => !open)}
+          aria-expanded={createOpen}
+          aria-controls="custom-voice-form"
+          className="inline-flex min-h-11 lg:min-h-8 cursor-pointer items-center gap-1.5 rounded-full border border-room-800 bg-room-800/70 px-3 text-xs font-medium text-room-300 transition-colors hover:bg-room-800 hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          {copy.createVoice}
+        </button>
+        {createOpen && (
+          <div id="custom-voice-form" className="space-y-2">
+            <label htmlFor="custom-voice-name" className="sr-only">
+              {copy.nameLabel}
+            </label>
+            <input
+              id="custom-voice-name"
+              type="text"
+              value={newName}
+              maxLength={CUSTOM_VOICE_NAME_MAX_CHARS}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={copy.namePlaceholder}
+              className="w-full min-h-11 lg:min-h-10 px-3 py-2 text-sm bg-room-950 text-room-100 placeholder:text-room-500 border border-room-700/80 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus:border-violet-300 transition-colors"
+            />
+            <label htmlFor="custom-voice-description" className="sr-only">
+              {copy.descriptionLabel}
+            </label>
+            <textarea
+              id="custom-voice-description"
+              rows={3}
+              value={newDescription}
+              maxLength={CUSTOM_VOICE_DESCRIPTION_MAX_CHARS}
+              onChange={(e) => setNewDescription(e.target.value)}
+              placeholder={copy.descriptionPlaceholder}
+              className="w-full px-3 py-2 text-sm bg-room-950 text-room-100 placeholder:text-room-500 border border-room-700/80 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus:border-violet-300 transition-colors resize-y"
+            />
+            <button
+              type="button"
+              onClick={() => void handleCreateVoice()}
+              disabled={creating}
+              className="inline-flex min-h-11 lg:min-h-9 cursor-pointer items-center justify-center gap-2 rounded-full border border-amber-300 bg-amber-300 px-4 text-xs font-semibold text-room-950 transition-colors hover:bg-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {creating && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              {creating ? copy.creating : copy.submit}
+            </button>
+            {createdNotice && (
+              <p role="status" className="text-xs text-room-300 leading-relaxed">
+                {createdNotice}
+              </p>
+            )}
+            {createError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-3 text-xs text-rose-200 bg-rose-950/40 border border-rose-800/70 rounded-xl"
+              >
+                <AlertCircle
+                  className="w-4 h-4 text-rose-400 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <span className="leading-relaxed">{createError}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {speakers.map((config, idx) => {
         const speakerNumber = idx + 1;
         const accent = SPEAKER_ACCENT[config.speaker];
@@ -385,7 +624,8 @@ export function SpeakerSettingsPanel({
                   className="text-[11px] font-mono text-room-500 truncate"
                   aria-hidden="true"
                 >
-                  {config.voiceName}
+                  {customVoices.find((voice) => voice.id === config.voiceName)?.name ??
+                    config.voiceName}
                 </p>
               </div>
               <button
@@ -409,6 +649,8 @@ export function SpeakerSettingsPanel({
                   <VoiceSelect
                     id={`speaker-${speakerNumber}-voice`}
                     value={config.voiceName}
+                    customVoices={customVoices}
+                    myVoicesLabel={copy.myVoices}
                     onChange={(voice) =>
                       handleVoiceChange(config.speaker, voice)
                     }
