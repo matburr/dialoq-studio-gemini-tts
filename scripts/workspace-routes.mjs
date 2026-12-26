@@ -1,11 +1,13 @@
 import { duplicateVersion } from './duplicate-version.mjs';
+import { listAppProjects, saveAppProjects } from './workspace-app-projects.mjs';
 import { readAudio, writeAudio } from './workspace-audio.mjs';
 import { readCues, writeCues } from './workspace-cues.mjs';
 import { readRender, renderEpisode } from './workspace-render.mjs';
 
-const paths = new Set(['/api/workspace/versions', '/api/workspace/duplicate', '/api/workspace/content-read', '/api/workspace/content-write', '/api/workspace/audio-read', '/api/workspace/audio-write', '/api/workspace/cues-read', '/api/workspace/cues-write', '/api/workspace/render', '/api/workspace/render-read']);
+const paths = new Set(['/api/workspace/versions', '/api/workspace/duplicate', '/api/workspace/content-read', '/api/workspace/content-write', '/api/workspace/audio-read', '/api/workspace/audio-write', '/api/workspace/cues-read', '/api/workspace/cues-write', '/api/workspace/render', '/api/workspace/render-read', '/api/workspace/app-projects-list', '/api/workspace/app-projects-save']);
 const validId = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(value);
-const limits = {'/api/workspace/content-write': 2_000_000, '/api/workspace/cues-write': 1_000_000, '/api/workspace/audio-write': 250_000_000};
+const limits = {'/api/workspace/content-write': 2_000_000, '/api/workspace/cues-write': 1_000_000, '/api/workspace/audio-write': 250_000_000, '/api/workspace/app-projects-save': 10_000_000};
+const noIds = new Set(['versions', 'app-projects-list', 'app-projects-save']);
 
 export function workspaceRoutes(store) {
   return async (req, res) => {
@@ -38,18 +40,25 @@ export function workspaceRoutes(store) {
     const {projectId, episodeId, versionId, projectTitle, episodeTitle} = body;
     const action = path.split('/').pop();
     const ids = [projectId, episodeId, versionId];
-    if (action !== 'versions' && !ids.every(validId)) return send(400, {error: 'Invalid version identifiers'});
+    if (!noIds.has(action) && !ids.every(validId)) return send(400, {error: 'Invalid version identifiers'});
     if (action === 'versions' && [projectTitle, episodeTitle].some(value => typeof value !== 'string' || !value.trim())) return send(400, {error: 'Project and episode titles are required'});
     const checked = async work => {
       try { return send(200, await work()); }
       catch (error) { if (error.code) throw error; return send(400, {error: error.message}); }
     };
     try {
+      if (action === 'app-projects-list') return send(200, await listAppProjects(store));
+      if (action === 'app-projects-save') return await checked(() => saveAppProjects(store, body.projects, body.allowDelete));
       if (action === 'content-read') return send(200, await store.readContent(...ids));
       if (action === 'audio-read') return send(200, await readAudio(store, ids));
       if (action === 'cues-read') return send(200, await readCues(store, ids));
       if (action === 'render-read') return send(200, await readRender(store, ids));
-      if (action === 'content-write') return await checked(() => store.writeContent(...ids, {dialogue: body.dialogue, sources: body.sources}));
+      if (action === 'content-write') {
+        return await checked(async () => {
+          const dialogue = body.dialogue === undefined ? (await store.readContent(...ids)).dialogue : body.dialogue;
+          return store.writeContent(...ids, {dialogue, sources: body.sources});
+        });
+      }
       if (action === 'audio-write') return await checked(() => writeAudio(store, ids, body.audioBase64));
       if (action === 'cues-write') return await checked(() => writeCues(store, ids, body.cues));
       if (action === 'render') return await checked(() => renderEpisode(store, ids));

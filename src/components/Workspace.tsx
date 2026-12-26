@@ -1,21 +1,24 @@
 import {useEffect, useState} from 'react';
+import {currentVersion, diskStatus, subscribe} from '../utils/disk-projects.mjs';
 import {DialogueAudio} from './DialogueAudio';
-import {DialogueEditor} from './DialogueEditor';
 import {MusicCues} from './MusicCues';
 import {RenderPanel} from './RenderPanel';
-import {WorkspaceHeader} from './WorkspaceHeader';
+import {SourcesPanel} from './SourcesPanel';
+import {LocationBar} from './WorkspaceHeader';
 import type {Version} from './WorkspaceHeader';
 import {ui} from './workspace-ui';
 
 export function Workspace() {
-  const [version, setVersion] = useState<Version | undefined>();
   const [open, setOpen] = useState(false);
-
+  const [, setTick] = useState(0);
+  useEffect(() => subscribe(() => setTick(count => count + 1)), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  const version = currentVersion() as Version | undefined;
 
   return <>
     <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}
@@ -28,8 +31,8 @@ export function Workspace() {
         <h1 className="font-display text-base font-semibold text-room-50">Episode workspace</h1>
         <button type="button" className={ui.button} onClick={() => setOpen(false)}>Close</button>
       </div>
-      <WorkspaceHeader onSelect={setVersion} />
-      <DialogueEditor version={version} />
+      <LocationBar version={version} status={diskStatus()} />
+      <SourcesPanel version={version} />
       <DialogueAudio version={version} />
       <MusicCues version={version} />
       <RenderPanel version={version} />
