@@ -8,19 +8,19 @@ Test each task independently; batch up to two tested tasks per commit. Retry fai
 | 02 | Done | Loopback server and health: 28ca483; Node smoke tests passed. |
 | 03 | Skipped | Windows launcher not changed or tested. |
 | 04 | Done | Workspace manifests: ea3ccb9; create, list, reopen and path checks passed. |
-| 05 | Pushed, untested | Header mounted via Workspace.tsx; Duplicate Version copies dialogue and sources. |
+| 05 | Pushed, untested | Header mounted via Workspace.tsx; Duplicate Version copies dialogue, sources and cues. |
 | 06 | Pushed, untested | Dialogue editor with autosave, paste and TXT/MD import; content-read and content-write endpoints. |
 | 06a | Pushed, untested | Per-version Sources list (sources.json) with an In show notes flag. |
-| dev | Pushed, untested | Workspace API now served by the Vite dev server (no second process, no proxy). Files go to PODCASTMAKER_WORKSPACE or ./podcastmaker-workspace. |
-| 07 | Partial, untested | Dialogue WAV is saved per version (dialogue.wav) and played back. Generation still runs through the existing Dialoq panel; attach its exported WAV. In-app one-click save is not done. |
-| 08 | Partial, untested | Whole-file duration, sample rate, channels and size saved to timing.json when audio is attached. Per-turn timing is not done. |
+| dev | Pushed, untested | Workspace API served by the Vite dev server (no second process, no proxy). Files go to PODCASTMAKER_WORKSPACE or ./podcastmaker-workspace. |
+| 07 | Partial, untested | Dialogue WAV saved per version (dialogue.wav) and played back. Attach the WAV exported from the existing Dialoq panel. |
+| 07b | Skipped | One-click save from the generator needs App.tsx changes. |
+| 08 | Partial, untested | Whole-file duration, sample rate, channels and size saved to timing.json when audio is attached. |
+| 08b | Skipped | Per-turn timing needs per-turn generation wired into the workspace. |
+| 09 | Open | Full episode test; needs a local run. |
+| 10 | Pushed, untested | Editable music cues (cues.json): label, mood, start/end, volume dB, fades, note. Sorted by start; end must be after start. |
 
 ## Remaining tasks
 
-- [ ] 07b Save generated audio straight from the generator, without export and attach.
-- [ ] 08b Per-turn timing from per-turn generation.
-- [ ] 09 Run a full episode test before removing the old cloud path.
-- [ ] 10 Add editable music cues.
 - [ ] 11 Suggest selective cues with Gemini.
 - [ ] 12 Import and reuse tagged music.
 - [ ] 13 Generate approved clips with Lyria.
@@ -40,6 +40,7 @@ Test each task independently; batch up to two tested tasks per commit. Retry fai
 - Run `npm run dev` only; no separate server is needed. Open the app and check the workspace header loads without errors.
 - Create an episode, type dialogue, add a source, reload: both persist.
 - Import a TXT and an MD file; an empty or non-text file shows an error.
-- Duplicate Version: the new version has the same dialogue and sources.
+- Duplicate Version: the new version has the same dialogue, sources and cues.
 - Attach an exported WAV: duration and player appear, and survive a reload. A non-WAV file shows an error.
-- `npm test` includes src/utils/wav-info.test.mjs.
+- Add two cues, set an end before the start: the panel shows an error and the last valid cues stay on disk. Reload keeps valid cues.
+- `npm test` includes wav-info.test.mjs and cues.test.mjs.

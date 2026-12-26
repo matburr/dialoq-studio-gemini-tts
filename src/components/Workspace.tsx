@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {DialogueAudio} from './DialogueAudio';
 import {DialogueEditor} from './DialogueEditor';
+import {MusicCues} from './MusicCues';
 import {WorkspaceHeader} from './WorkspaceHeader';
 import type {Version} from './WorkspaceHeader';
 
@@ -10,5 +11,6 @@ export function Workspace() {
     <WorkspaceHeader onSelect={setVersion} />
     <DialogueEditor version={version} />
     <DialogueAudio version={version} />
+    <MusicCues version={version} />
   </>;
 }

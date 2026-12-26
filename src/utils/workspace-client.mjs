@@ -17,5 +17,7 @@ export function workspaceClient(fetcher = globalThis.fetch) {
     writeContent: (version, {dialogue, sources}) => request('content-write', {...ids(version), dialogue, sources}),
     readAudio: version => request('audio-read', ids(version)),
     writeAudio: (version, audioBase64) => request('audio-write', {...ids(version), audioBase64}),
+    readCues: version => request('cues-read', ids(version)),
+    writeCues: (version, cues) => request('cues-write', {...ids(version), cues}),
   };
 }
