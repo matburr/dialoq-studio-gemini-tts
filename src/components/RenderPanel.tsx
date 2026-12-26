@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {workspaceClient} from '../utils/workspace-client.mjs';
 import type {Version} from './WorkspaceHeader';
+import {ui} from './workspace-ui';
 
 type Info = {renderedAt: string; bytes: number; used: {id: string; label: string; trackId: string}[]; skipped: {id: string; label: string; reason: string}[]};
 const api = workspaceClient();
@@ -47,18 +48,18 @@ export function RenderPanel({version}: {version?: Version}) {
   }
 
   if (!version) return null;
-  return <section aria-label="Final mix" className="border-b bg-white p-3 text-slate-900">
+  return <section aria-label="Final mix" className={ui.panel}>
     <div className="flex flex-wrap items-center gap-3">
-      <h2 className="font-semibold">Final mix</h2>
-      <button type="button" disabled={busy} onClick={() => void render()}>Render final mix</button>
-      {busy && <span role="status">Rendering…</span>}
+      <h2 className={ui.heading}>Final mix</h2>
+      <button type="button" className={ui.primary} disabled={busy} onClick={() => void render()}>Render final mix</button>
+      {busy && <span role="status" className={ui.muted}>Rendering…</span>}
     </div>
-    <p>Music files go in the <code>music</code> folder of the workspace. Set a cue's track to the file name, for example <code>calm.mp3</code>. Cues without a track are skipped.</p>
-    {error && <p role="alert">{error}</p>}
+    <p className={`mt-2 ${ui.muted}`}>Music files go in the <code>music</code> folder of the workspace. Set a cue's track to the file name, for example <code>calm.mp3</code>. Cues without a track are skipped.</p>
+    {error && <p role="alert" className={ui.error}>{error}</p>}
     {info && url && <>
-      <p>Rendered {new Date(info.renderedAt).toLocaleString()} · {(info.bytes / 1_000_000).toFixed(1)} MB · {info.used.length} cue(s) mixed</p>
-      {info.skipped.length > 0 && <ul>{info.skipped.map(item => <li key={item.id}>Skipped {item.label || item.id}: {item.reason}</li>)}</ul>}
-      <audio controls src={url} className="mt-1 w-full" />
+      <p className={`mt-2 ${ui.muted}`}>Rendered {new Date(info.renderedAt).toLocaleString()} · {(info.bytes / 1_000_000).toFixed(1)} MB · {info.used.length} cue(s) mixed</p>
+      {info.skipped.length > 0 && <ul className={`mt-1 ${ui.muted}`}>{info.skipped.map(item => <li key={item.id}>Skipped {item.label || item.id}: {item.reason}</li>)}</ul>}
+      <audio controls src={url} className="mt-2 w-full" />
     </>}
   </section>;
 }

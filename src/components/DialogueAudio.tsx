@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import type {ChangeEvent} from 'react';
 import {workspaceClient} from '../utils/workspace-client.mjs';
 import type {Version} from './WorkspaceHeader';
+import {ui} from './workspace-ui';
 
 type Timing = {durationMs: number; sampleRate: number; channels: number; bitsPerSample: number; bytes: number; measuredAt: string};
 const api = workspaceClient();
@@ -58,16 +59,16 @@ export function DialogueAudio({version}: {version?: Version}) {
   }
 
   if (!version) return null;
-  return <section aria-label="Dialogue audio" className="border-b bg-white p-3 text-slate-900">
+  return <section aria-label="Dialogue audio" className={ui.panel}>
     <div className="flex flex-wrap items-center gap-3">
-      <h2 className="font-semibold">Dialogue audio</h2>
-      <label>Attach dialogue WAV <input type="file" accept=".wav,audio/wav" disabled={busy} onChange={event => void attach(event)} /></label>
-      {busy && <span role="status">Saving…</span>}
+      <h2 className={ui.heading}>Dialogue audio</h2>
+      <label className={ui.label}>Attach dialogue WAV <input className={ui.file} type="file" accept=".wav,audio/wav" disabled={busy} onChange={event => void attach(event)} /></label>
+      {busy && <span role="status" className={ui.muted}>Saving…</span>}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className={ui.error}>{error}</p>}
     {timing && url ? <>
-      <p>Duration {clock(timing.durationMs)} · {timing.sampleRate} Hz · {timing.channels} ch · {timing.bitsPerSample}-bit · measured {new Date(timing.measuredAt).toLocaleString()}</p>
-      <audio controls src={url} className="mt-1 w-full" />
-    </> : <p>No dialogue audio saved for this version yet. Export the WAV from the generator below, then attach it here.</p>}
+      <p className={`mt-2 ${ui.muted}`}>Duration {clock(timing.durationMs)} · {timing.sampleRate} Hz · {timing.channels} ch · {timing.bitsPerSample}-bit · measured {new Date(timing.measuredAt).toLocaleString()}</p>
+      <audio controls src={url} className="mt-2 w-full" />
+    </> : <p className={`mt-2 ${ui.muted}`}>No dialogue audio saved for this version yet. Export the WAV from the generator, then attach it here.</p>}
   </section>;
 }

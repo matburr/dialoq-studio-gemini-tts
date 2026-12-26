@@ -3,6 +3,7 @@ import type {ChangeEvent} from 'react';
 import {workspaceClient} from '../utils/workspace-client.mjs';
 import {importDialogue} from '../utils/dialogue-import.mjs';
 import type {Version} from './WorkspaceHeader';
+import {ui} from './workspace-ui';
 
 type Source = {id: string; title: string; url: string; note: string; include: boolean};
 const api = workspaceClient();
@@ -61,29 +62,29 @@ export function DialogueEditor({version}: {version?: Version}) {
   const addSource = () => edit(() => setSources(rows => [...rows, {id: crypto.randomUUID(), title: '', url: '', note: '', include: true}]));
   const removeSource = (id: string) => edit(() => setSources(rows => rows.filter(row => row.id !== id)));
 
-  if (!version) return <section aria-label="Script and sources" className="border-b bg-white p-3 text-slate-900"><p>Create or select an episode version to write dialogue and add sources.</p></section>;
+  if (!version) return <section aria-label="Script and sources" className={ui.panel}><p className={ui.muted}>Create or select an episode version to write dialogue and add sources.</p></section>;
 
-  return <section aria-label="Script and sources" className="border-b bg-white p-3 text-slate-900">
+  return <section aria-label="Script and sources" className={ui.panel}>
     <div className="flex flex-wrap items-center gap-3">
-      <h2 className="font-semibold">Script</h2>
-      <label>Import TXT or Markdown <input type="file" accept=".txt,.md,text/plain,text/markdown" onChange={event => void onImport(event)} /></label>
-      <span role="status">{status}</span>
+      <h2 className={ui.heading}>Script</h2>
+      <label className={ui.label}>Import TXT or Markdown <input className={ui.file} type="file" accept=".txt,.md,text/plain,text/markdown" onChange={event => void onImport(event)} /></label>
+      <span role="status" className={ui.muted}>{status}</span>
     </div>
-    {error && <p role="alert">{error}</p>}
-    <textarea aria-label="Dialogue" className="mt-2 h-64 w-full border p-2 font-mono" disabled={!loaded} value={dialogue}
+    {error && <p role="alert" className={ui.error}>{error}</p>}
+    <textarea aria-label="Dialogue" className={`${ui.input} mt-2 h-64 w-full resize-y font-mono`} disabled={!loaded} value={dialogue}
       placeholder={'Host: Welcome to the show.\nGuest: Thanks for having me.'}
       onChange={event => edit(() => setDialogue(event.target.value))} />
-    <h2 className="mt-3 font-semibold">Sources</h2>
-    {!sources.length && <p>No sources yet. Add citations and links; tick the ones to publish in show notes.</p>}
-    <ul className="mt-1 space-y-2">
+    <h2 className={`${ui.heading} mt-4`}>Sources</h2>
+    {!sources.length && <p className={`mt-1 ${ui.muted}`}>No sources yet. Add citations and links; tick the ones to publish in show notes.</p>}
+    <ul className="mt-2 space-y-2">
       {sources.map(source => <li key={source.id} className="flex flex-wrap items-center gap-2">
-        <label><input type="checkbox" checked={source.include} onChange={event => patch(source.id, {include: event.target.checked})} /> In show notes</label>
-        <input aria-label="Source title" placeholder="Title" className="border p-1" value={source.title} onChange={event => patch(source.id, {title: event.target.value})} />
-        <input aria-label="Source link" placeholder="https://" className="border p-1" value={source.url} onChange={event => patch(source.id, {url: event.target.value})} />
-        <input aria-label="Source note" placeholder="Note" className="border p-1" value={source.note} onChange={event => patch(source.id, {note: event.target.value})} />
-        <button type="button" onClick={() => removeSource(source.id)}>Remove</button>
+        <label className={ui.label}><input className={ui.check} type="checkbox" checked={source.include} onChange={event => patch(source.id, {include: event.target.checked})} /> In show notes</label>
+        <input aria-label="Source title" placeholder="Title" className={ui.input} value={source.title} onChange={event => patch(source.id, {title: event.target.value})} />
+        <input aria-label="Source link" placeholder="https://" className={ui.input} value={source.url} onChange={event => patch(source.id, {url: event.target.value})} />
+        <input aria-label="Source note" placeholder="Note" className={ui.input} value={source.note} onChange={event => patch(source.id, {note: event.target.value})} />
+        <button type="button" className={ui.button} onClick={() => removeSource(source.id)}>Remove</button>
       </li>)}
     </ul>
-    <button type="button" className="mt-2" onClick={addSource}>Add source</button>
+    <button type="button" className={`${ui.button} mt-2`} onClick={addSource}>Add source</button>
   </section>;
 }
