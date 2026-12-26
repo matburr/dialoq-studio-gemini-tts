@@ -8,14 +8,17 @@ Test each task independently; batch up to two tested tasks per commit. Retry fai
 | 02 | Done | Loopback server and health: 28ca483; Node smoke tests passed. |
 | 03 | Skipped | Windows launcher not changed or tested. |
 | 04 | Done | Workspace manifests: ea3ccb9; create, list, reopen and path checks passed. |
-| 05 | Pushed, untested | Header mounted via Workspace.tsx; Duplicate Version copies dialogue and sources; dev proxy for /api/workspace. |
+| 05 | Pushed, untested | Header mounted via Workspace.tsx; Duplicate Version copies dialogue and sources. |
 | 06 | Pushed, untested | Dialogue editor with autosave, paste and TXT/MD import; content-read and content-write endpoints. |
 | 06a | Pushed, untested | Per-version Sources list (sources.json) with an In show notes flag. |
+| dev | Pushed, untested | Workspace API now served by the Vite dev server (no second process, no proxy). Files go to PODCASTMAKER_WORKSPACE or ./podcastmaker-workspace. |
+| 07 | Partial, untested | Dialogue WAV is saved per version (dialogue.wav) and played back. Generation still runs through the existing Dialoq panel; attach its exported WAV. In-app one-click save is not done. |
+| 08 | Partial, untested | Whole-file duration, sample rate, channels and size saved to timing.json when audio is attached. Per-turn timing is not done. |
 
 ## Remaining tasks
 
-- [ ] 07 Port TTS and export dialogue WAV.
-- [ ] 08 Save measured dialogue timing.
+- [ ] 07b Save generated audio straight from the generator, without export and attach.
+- [ ] 08b Per-turn timing from per-turn generation.
 - [ ] 09 Run a full episode test before removing the old cloud path.
 - [ ] 10 Add editable music cues.
 - [ ] 11 Suggest selective cues with Gemini.
@@ -34,7 +37,9 @@ Test each task independently; batch up to two tested tasks per commit. Retry fai
 
 ## Pending tests (run locally)
 
-- Start `node scripts/local-server.mjs` with PODCASTMAKER_WORKSPACE set, then `npm run dev`.
+- Run `npm run dev` only; no separate server is needed. Open the app and check the workspace header loads without errors.
 - Create an episode, type dialogue, add a source, reload: both persist.
 - Import a TXT and an MD file; an empty or non-text file shows an error.
 - Duplicate Version: the new version has the same dialogue and sources.
+- Attach an exported WAV: duration and player appear, and survive a reload. A non-WAV file shows an error.
+- `npm test` includes src/utils/wav-info.test.mjs.

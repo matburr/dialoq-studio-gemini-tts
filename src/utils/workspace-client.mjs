@@ -15,5 +15,7 @@ export function workspaceClient(fetcher = globalThis.fetch) {
     duplicate: version => request('duplicate', ids(version)),
     readContent: version => request('content-read', ids(version)),
     writeContent: (version, {dialogue, sources}) => request('content-write', {...ids(version), dialogue, sources}),
+    readAudio: version => request('audio-read', ids(version)),
+    writeAudio: (version, audioBase64) => request('audio-write', {...ids(version), audioBase64}),
   };
 }

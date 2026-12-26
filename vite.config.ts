@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {openWorkspace} from './scripts/workspace-store.mjs';
+import {workspaceRoutes} from './scripts/workspace-routes.mjs';
 
 const FUNCTION_ROUTES = [
   {route: '/api/generate', module: '/functions/api/generate.ts', methods: ['POST']},
@@ -15,6 +17,27 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        // Serves /api/workspace/* from the dev server itself, so no second process or proxy is needed.
+        // Files go to PODCASTMAKER_WORKSPACE, or ./podcastmaker-workspace when unset.
+        name: 'podcastmaker-workspace-dev',
+        apply: 'serve',
+        async configureServer(server) {
+          const root = process.env.PODCASTMAKER_WORKSPACE?.trim() || path.resolve(__dirname, 'podcastmaker-workspace');
+          const handle = workspaceRoutes(await openWorkspace(root));
+          server.middlewares.use(async (req, res, next) => {
+            if (!req.url?.startsWith('/api/workspace/')) {
+              next();
+              return;
+            }
+            try {
+              if (!(await handle(req, res))) next();
+            } catch (err) {
+              next(err);
+            }
+          });
+        },
+      },
       {
         name: 'cloudflare-pages-functions-dev',
         apply: 'serve',
@@ -109,8 +132,6 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
-      // PodcastMaker local server (scripts/local-server.mjs).
-      proxy: {'/api/workspace': 'http://127.0.0.1:3001'},
     },
   };
 });

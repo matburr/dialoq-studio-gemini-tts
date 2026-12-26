@@ -7,6 +7,9 @@ coverage/
 .env*
 !.env.example
 
+# Local PodcastMaker workspace (episodes, audio, sources)
+podcastmaker-workspace/
+
 # Decoded binary assets (derived from assets-src/*.b64 at build time)
 public/logo.webp
 public/favicon.png

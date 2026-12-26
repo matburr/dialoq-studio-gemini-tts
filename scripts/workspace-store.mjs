@@ -62,6 +62,11 @@ export async function openWorkspace(root) {
     return { dialogue, sources };
   }
 
+  async function folderFor(projectId, episodeId, versionId) {
+    await readVersion(projectId, episodeId, versionId);
+    return location([projectId, episodeId, versionId], false);
+  }
+
   return {
     async createVersion({ projectId = randomUUID(), episodeId = randomUUID(), versionId = 'v001', projectTitle, episodeTitle }) {
       if ([projectTitle, episodeTitle].some(title => typeof title !== 'string' || !title.trim())) throw new Error('Titles are required');
@@ -73,6 +78,7 @@ export async function openWorkspace(root) {
     readVersion,
     readContent,
     writeContent,
+    folderFor,
     async listVersions() {
       const versions = [];
       async function walk(ids) {
