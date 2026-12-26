@@ -1,9 +1,12 @@
 import { duplicateVersion } from './duplicate-version.mjs';
 
+const paths = new Set(['/api/workspace/versions', '/api/workspace/duplicate', '/api/workspace/content-read', '/api/workspace/content-write']);
+const validId = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(value);
+
 export function workspaceRoutes(store) {
   return async (req, res) => {
     const path = req.url;
-    if (!['/api/workspace/versions', '/api/workspace/duplicate'].includes(path)) return false;
+    if (!paths.has(path)) return false;
     const send = (status, data) => {
       res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
       res.end(JSON.stringify(data));
@@ -15,25 +18,30 @@ export function workspaceRoutes(store) {
     }
     if (req.method !== 'POST') return send(405, {error: 'Method not allowed'});
     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(415, {error: 'Expected JSON'});
+    const limit = path === '/api/workspace/content-write' ? 2_000_000 : 8192;
     let body;
     try {
       let size = 0;
       const chunks = [];
       for await (const chunk of req.iterator({destroyOnReturn: false})) {
         size += chunk.length;
-        if (size > 8192) { req.resume(); return send(413, {error: 'Request too large'}); }
+        if (size > limit) { req.resume(); return send(413, {error: 'Request too large'}); }
         chunks.push(chunk);
       }
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
     } catch { return send(400, {error: 'Invalid JSON object'}); }
     const {projectId, episodeId, versionId, projectTitle, episodeTitle} = body;
-    const id = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(value);
-    const duplicating = path.endsWith('/duplicate');
-    if (duplicating && ![projectId, episodeId, versionId].every(id)) return send(400, {error: 'Invalid version identifiers'});
-    if (!duplicating && [projectTitle, episodeTitle].some(value => typeof value !== 'string' || !value.trim())) return send(400, {error: 'Project and episode titles are required'});
+    const action = path.split('/').pop();
+    if (action !== 'versions' && ![projectId, episodeId, versionId].every(validId)) return send(400, {error: 'Invalid version identifiers'});
+    if (action === 'versions' && [projectTitle, episodeTitle].some(value => typeof value !== 'string' || !value.trim())) return send(400, {error: 'Project and episode titles are required'});
     try {
-      const data = duplicating ? await duplicateVersion(store, {projectId, episodeId, versionId}) : await store.createVersion({projectTitle, episodeTitle});
+      if (action === 'content-read') return send(200, await store.readContent(projectId, episodeId, versionId));
+      if (action === 'content-write') {
+        try { return send(200, await store.writeContent(projectId, episodeId, versionId, {dialogue: body.dialogue, sources: body.sources})); }
+        catch (error) { if (error.code) throw error; return send(400, {error: error.message}); }
+      }
+      const data = action === 'duplicate' ? await duplicateVersion(store, {projectId, episodeId, versionId}) : await store.createVersion({projectTitle, episodeTitle});
       return send(201, data);
     } catch (error) {
       if (error.code === 'ENOENT') return send(404, {error: 'Version not found'});

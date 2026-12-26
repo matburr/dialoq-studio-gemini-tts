@@ -1,6 +1,7 @@
-import { mkdir, realpath, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, realpath, readFile, readdir, writeFile, rename } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { normaliseDialogue, normaliseSources } from '../src/utils/sources.mjs';
 
 const validId = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
@@ -32,6 +33,35 @@ export async function openWorkspace(root) {
     return data;
   }
 
+  async function readOptional(folder, name, fallback) {
+    try { return await readFile(await child(folder, name, false), 'utf8'); }
+    catch (error) { if (error.code === 'ENOENT') return fallback; throw error; }
+  }
+
+  async function readContent(projectId, episodeId, versionId) {
+    await readVersion(projectId, episodeId, versionId);
+    const folder = await location([projectId, episodeId, versionId], false);
+    return {
+      dialogue: await readOptional(folder, 'dialogue.md', ''),
+      sources: normaliseSources(JSON.parse(await readOptional(folder, 'sources.json', '[]'))),
+    };
+  }
+
+  async function writeContent(projectId, episodeId, versionId, content) {
+    await readVersion(projectId, episodeId, versionId);
+    const folder = await location([projectId, episodeId, versionId], false);
+    const dialogue = normaliseDialogue(content?.dialogue);
+    const sources = normaliseSources(content?.sources);
+    const save = async (name, data) => {
+      const temp = join(folder, `${name}.${randomUUID()}.tmp`);
+      await writeFile(temp, data, { flag: 'wx' });
+      await rename(temp, join(folder, name));
+    };
+    await save('dialogue.md', dialogue);
+    await save('sources.json', JSON.stringify(sources, null, 2) + '\n');
+    return { dialogue, sources };
+  }
+
   return {
     async createVersion({ projectId = randomUUID(), episodeId = randomUUID(), versionId = 'v001', projectTitle, episodeTitle }) {
       if ([projectTitle, episodeTitle].some(title => typeof title !== 'string' || !title.trim())) throw new Error('Titles are required');
@@ -41,6 +71,8 @@ export async function openWorkspace(root) {
       return data;
     },
     readVersion,
+    readContent,
+    writeContent,
     async listVersions() {
       const versions = [];
       async function walk(ids) {

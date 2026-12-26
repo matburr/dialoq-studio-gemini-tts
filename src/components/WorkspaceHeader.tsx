@@ -2,12 +2,12 @@ import {useEffect, useState} from 'react';
 import type {FormEvent} from 'react';
 import {workspaceClient} from '../utils/workspace-client.mjs';
 
-type Version = {projectId: string; episodeId: string; versionId: string; projectTitle: string; episodeTitle: string};
+export type Version = {projectId: string; episodeId: string; versionId: string; projectTitle: string; episodeTitle: string};
 const api = workspaceClient();
 const key = (v: Version) => [v.projectId, v.episodeId, v.versionId].join('/');
 const describe = (error: unknown) => error instanceof Error ? error.message : 'Workspace request failed';
 
-export function WorkspaceHeader() {
+export function WorkspaceHeader({onSelect}: {onSelect?: (version: Version | undefined) => void}) {
   const [versions, setVersions] = useState<Version[]>([]);
   const [selected, setSelected] = useState('');
   const [projectTitle, setProjectTitle] = useState('');
@@ -25,6 +25,7 @@ export function WorkspaceHeader() {
     }).catch(err => setError(describe(err))).finally(() => setBusy(false));
   }
   useEffect(refresh, []);
+  useEffect(() => { onSelect?.(current); }, [selected, versions.length]);
 
   async function save(action: () => Promise<Version>) {
     setBusy(true);
