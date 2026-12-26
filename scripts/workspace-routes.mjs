@@ -1,8 +1,9 @@
 import { duplicateVersion } from './duplicate-version.mjs';
 import { readAudio, writeAudio } from './workspace-audio.mjs';
 import { readCues, writeCues } from './workspace-cues.mjs';
+import { readRender, renderEpisode } from './workspace-render.mjs';
 
-const paths = new Set(['/api/workspace/versions', '/api/workspace/duplicate', '/api/workspace/content-read', '/api/workspace/content-write', '/api/workspace/audio-read', '/api/workspace/audio-write', '/api/workspace/cues-read', '/api/workspace/cues-write']);
+const paths = new Set(['/api/workspace/versions', '/api/workspace/duplicate', '/api/workspace/content-read', '/api/workspace/content-write', '/api/workspace/audio-read', '/api/workspace/audio-write', '/api/workspace/cues-read', '/api/workspace/cues-write', '/api/workspace/render', '/api/workspace/render-read']);
 const validId = value => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(value);
 const limits = {'/api/workspace/content-write': 2_000_000, '/api/workspace/cues-write': 1_000_000, '/api/workspace/audio-write': 250_000_000};
 
@@ -47,9 +48,11 @@ export function workspaceRoutes(store) {
       if (action === 'content-read') return send(200, await store.readContent(...ids));
       if (action === 'audio-read') return send(200, await readAudio(store, ids));
       if (action === 'cues-read') return send(200, await readCues(store, ids));
+      if (action === 'render-read') return send(200, await readRender(store, ids));
       if (action === 'content-write') return await checked(() => store.writeContent(...ids, {dialogue: body.dialogue, sources: body.sources}));
       if (action === 'audio-write') return await checked(() => writeAudio(store, ids, body.audioBase64));
       if (action === 'cues-write') return await checked(() => writeCues(store, ids, body.cues));
+      if (action === 'render') return await checked(() => renderEpisode(store, ids));
       const data = action === 'duplicate' ? await duplicateVersion(store, {projectId, episodeId, versionId}) : await store.createVersion({projectTitle, episodeTitle});
       return send(201, data);
     } catch (error) {

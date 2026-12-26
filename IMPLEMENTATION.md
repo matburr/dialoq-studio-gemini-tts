@@ -17,14 +17,14 @@ Test each task independently; batch up to two tested tasks per commit. Retry fai
 | 08 | Partial, untested | Whole-file duration, sample rate, channels and size saved to timing.json when audio is attached. |
 | 08b | Skipped | Per-turn timing needs per-turn generation wired into the workspace. |
 | 09 | Open | Full episode test; needs a local run. |
-| 10 | Pushed, untested | Editable music cues (cues.json): label, mood, start/end, volume dB, fades, note. Sorted by start; end must be after start. |
+| 10 | Pushed, untested | Editable music cues (cues.json): label, mood, track file, start/end, volume dB, fades, note. |
+| 14 | Pushed, untested | Render final.wav with FFmpeg: each cue trimmed, looped if the track is short, faded, delayed to its start, then ducked under the dialogue (sidechain compression). Needs FFmpeg 4.4 or later on PATH, or FFMPEG_PATH. Track files come from the workspace music folder (name set on the cue); step 12 will replace this with a library. 48 kHz stereo 16-bit output. |
 
 ## Remaining tasks
 
 - [ ] 11 Suggest selective cues with Gemini.
 - [ ] 12 Import and reuse tagged music.
 - [ ] 13 Generate approved clips with Lyria.
-- [ ] 14 Render fades, ducking and final WAV with FFmpeg.
 - [ ] 15 Import human recordings and offer opt-in transcription.
 - [ ] 16 Edit and export show notes.
 - [ ] 17 Draft summaries and audio-aligned chapters.
@@ -43,4 +43,6 @@ Test each task independently; batch up to two tested tasks per commit. Retry fai
 - Duplicate Version: the new version has the same dialogue, sources and cues.
 - Attach an exported WAV: duration and player appear, and survive a reload. A non-WAV file shows an error.
 - Add two cues, set an end before the start: the panel shows an error and the last valid cues stay on disk. Reload keeps valid cues.
-- `npm test` includes wav-info.test.mjs and cues.test.mjs.
+- Run `ffmpeg -version`: it must be 4.4 or later. Put an MP3 in podcastmaker-workspace/music, set a cue's track to its file name, click Render final mix: music fades in, drops under speech and rises in pauses.
+- Render with no dialogue WAV, with a missing track and with FFmpeg off PATH: each shows a clear message.
+- `npm test` includes wav-info.test.mjs, cues.test.mjs and render-graph.test.mjs.

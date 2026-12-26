@@ -19,5 +19,7 @@ export function workspaceClient(fetcher = globalThis.fetch) {
     writeAudio: (version, audioBase64) => request('audio-write', {...ids(version), audioBase64}),
     readCues: version => request('cues-read', ids(version)),
     writeCues: (version, cues) => request('cues-write', {...ids(version), cues}),
+    render: version => request('render', ids(version)),
+    readRender: version => request('render-read', ids(version)),
   };
 }

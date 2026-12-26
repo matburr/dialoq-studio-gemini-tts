@@ -64,6 +64,7 @@ export function MusicCues({version}: {version?: Version}) {
       {cues.map(cue => <li key={cue.id} className="flex flex-wrap items-center gap-2">
         <input aria-label="Cue label" placeholder="Label" className="border p-1" value={cue.label} onChange={event => patch(cue.id, {label: event.target.value})} />
         <input aria-label="Cue mood" placeholder="Mood (e.g. calm, tense)" className="border p-1" value={cue.mood} onChange={event => patch(cue.id, {mood: event.target.value})} />
+        <input aria-label="Cue track file" placeholder="Track file (e.g. calm.mp3)" className="border p-1" value={cue.trackId} onChange={event => patch(cue.id, {trackId: event.target.value})} />
         <label>Start (s) <input type="number" min={0} step={0.1} className="w-24 border p-1" value={seconds(cue.startMs)} onChange={event => patch(cue.id, {startMs: Math.round(num(event.target.value) * 1000)})} /></label>
         <label>End (s) <input type="number" min={0} step={0.1} className="w-24 border p-1" value={seconds(cue.endMs)} onChange={event => patch(cue.id, {endMs: Math.round(num(event.target.value) * 1000)})} /></label>
         <label>Volume (dB) <input type="number" min={-60} max={0} step={1} className="w-20 border p-1" value={cue.volumeDb} onChange={event => patch(cue.id, {volumeDb: num(event.target.value)})} /></label>

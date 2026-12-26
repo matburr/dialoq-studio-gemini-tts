@@ -79,6 +79,7 @@ export async function openWorkspace(root) {
     readContent,
     writeContent,
     folderFor,
+    musicFolder: () => child(base, 'music', true),
     async listVersions() {
       const versions = [];
       async function walk(ids) {
