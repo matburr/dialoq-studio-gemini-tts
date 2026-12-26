@@ -109,6 +109,8 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // PodcastMaker local server (scripts/local-server.mjs).
+      proxy: {'/api/workspace': 'http://127.0.0.1:3001'},
     },
   };
 });
